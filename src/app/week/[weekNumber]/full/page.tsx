@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { notFound } from "next/navigation";
 import { getWeekMenu } from "@/data/weeks";
+import { getISTNow } from "@/lib/date";
 import { ComprehensiveWeekView } from "@/components/ComprehensiveWeekView";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
@@ -71,7 +72,8 @@ export default async function WeekNumberFullPage({
   if (weekNum < 1 || weekNum > 4) return notFound();
 
   const weekId = `${weekNum}`;
-  const week = await getWeekMenu(weekId);
+  const now = getISTNow();
+  const week = await getWeekMenu(weekId, now);
 
   return (
     <div {...stylex.props(styles.page)}>
@@ -92,7 +94,7 @@ export default async function WeekNumberFullPage({
             </Button>
           </div>
         </div>
-        <ComprehensiveWeekView week={week} />
+        <ComprehensiveWeekView week={week} initialNow={now} />
       </div>
     </div>
   );

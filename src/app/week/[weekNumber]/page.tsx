@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { notFound } from "next/navigation";
 import { loadMenuByName } from "@/data/weeks";
+import { getISTNow } from "@/lib/date";
 import { getMenuNameForWeek } from "@/lib/menuManager";
 import { MenuViewer } from "@/components/MenuViewer";
 import { sxc } from "@/lib/utils";
@@ -48,13 +49,19 @@ export default async function WeekNumberPage({
   const weekNum = parseInt(weekNumber, 10);
   if (weekNum < 1 || weekNum > 4) return notFound();
 
+  const now = getISTNow();
   const menuName = getMenuNameForWeek(weekNum);
-  const week = await loadMenuByName(menuName);
+  const week = await loadMenuByName(menuName, now);
 
   return (
     <div {...sxc("scroll-optimized", styles.page)}>
       <div {...stylex.props(styles.inner)}>
-        <MenuViewer initialWeek={week} initialMenuName={menuName} initialWeekOverride={weekNum} />
+        <MenuViewer
+          initialWeek={week}
+          initialMenuName={menuName}
+          initialNow={now}
+          initialWeekOverride={weekNum}
+        />
       </div>
     </div>
   );
