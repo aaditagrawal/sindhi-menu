@@ -2,6 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import * as React from "react";
+import { useMenuCalendar } from "@/hooks/useMenuCalendar";
 import type { MealKey, WeekMenu } from "@/lib/types";
 import {
   findCurrentOrUpcomingMeal,
@@ -13,10 +14,13 @@ import {
 import {
   getMenuNameForOverriddenWeek,
   getMenuNumberForWeek,
+  getMenuStatus,
   getWeekNumberFromDate,
   type MenuName,
+  type MenuResult,
 } from "@/lib/menuManager";
 import { buildWeekMenu, type MenuFile } from "@/lib/menuFile";
+import { ErrorState } from "@/components/ErrorState";
 import { MealCarousel } from "@/components/MealCarousel";
 import { InlineSelect } from "@/components/InlineSelect";
 import { WeekSelector } from "@/components/WeekSelector";
@@ -133,8 +137,7 @@ const styles = stylex.create({
 });
 
 /** Fetch the menu document for a rotation week and project it onto the current IST week. */
-async function loadMenuForWeekNumber(weekNumber: number, signal?: AbortSignal): Promise<WeekMenu> {
-  const { menuName } = getMenuNameForOverriddenWeek(weekNumber);
+async function fetchMenu(menuName: MenuName, signal: AbortSignal): Promise<WeekMenu> {
   const res = await fetch(`/${menuName}.json`, { signal });
   if (!res.ok) throw new Error(`Failed to load ${menuName}.json`);
   // SAFETY: this is the same `public/menu*.json` document the server reads in `@/data/weeks`;
@@ -156,45 +159,42 @@ function readStoredWeekOverride(): number | null {
 export function MenuViewer({
   initialWeek,
   initialMenuName,
+  initialNow,
   initialWeekOverride,
 }: {
   initialWeek: WeekMenu;
   initialMenuName: MenuName;
+  initialNow: Date;
   initialWeekOverride?: number;
 }) {
-  const [now, setNow] = React.useState(() => new Date());
+  const [result, setResult] = React.useState<MenuResult | null>({
+    menuName: initialMenuName,
+    week: initialWeek,
+  });
+  const loadedWeek = result?.week ?? initialWeek;
+  const currentWeek = useMenuCalendar(loadedWeek, initialNow);
+  const { now } = currentWeek;
   const calendarWeek = getWeekNumberFromDate(now);
-  React.useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60000);
-    return () => clearInterval(timer);
-  }, []);
-  const [currentWeek, setCurrentWeek] = React.useState<WeekMenu>(initialWeek);
 
-  const [weekOverride, setWeekOverride] = React.useState<number | null>(null);
+  const [weekOverride, setWeekOverride] = React.useState<number | null>(
+    initialWeekOverride ?? null,
+  );
+  const { menuName } = getMenuNameForOverriddenWeek(weekOverride, now);
   const [hasRestoredOverride, setHasRestoredOverride] = React.useState(false);
 
-  // Restore the saved override once mounted; localStorage does not exist during server rendering,
-  // and reading it in the initializer would desync the first client render from the server HTML.
+  // The numbered route takes precedence over any preference stored in the browser.
   React.useEffect(() => {
-    setWeekOverride(readStoredWeekOverride());
+    setWeekOverride(initialWeekOverride ?? readStoredWeekOverride());
     setHasRestoredOverride(true);
-  }, []);
-
-  // Apply initialWeekOverride from props after mount
-  React.useEffect(() => {
-    if (initialWeekOverride !== undefined) {
-      setWeekOverride(initialWeekOverride);
-    }
   }, [initialWeekOverride]);
 
-  const loadedMenuName = React.useRef(initialMenuName);
+  const status = getMenuStatus(menuName, result);
 
   const sortedDayKeys = React.useMemo(
     () => sortDateKeysAsc(Object.keys(currentWeek.menu)),
     [currentWeek.menu],
   );
 
-  // Initialize with empty string, useEffect will set the correct current day
   const [dateKey, setDateKey] = React.useState<string>("");
 
   // Save week override to localStorage when it changes
@@ -210,38 +210,34 @@ export function MenuViewer({
   // The server already rendered `initialMenuName`. Fetch only when the rotation
   // or a saved override points at a different immutable menu document.
   React.useEffect(() => {
-    if (!hasRestoredOverride) return;
-    const selection = getMenuNameForOverriddenWeek(weekOverride);
-    if (selection.menuName === loadedMenuName.current) return;
-    if (selection.menuName === initialMenuName) {
-      loadedMenuName.current = initialMenuName;
-      setCurrentWeek(initialWeek);
+    if (!hasRestoredOverride || status !== "loading") return;
+    if (menuName === initialMenuName) {
+      setResult({ menuName, week: initialWeek });
       return;
     }
 
     const controller = new AbortController();
-    const menuName = selection.menuName;
     async function loadCurrentWeek() {
       try {
-        const week = await loadMenuForWeekNumber(selection.weekNumber, controller.signal);
+        const week = await fetchMenu(menuName, controller.signal);
         if (controller.signal.aborted) return;
-        loadedMenuName.current = menuName;
-        setCurrentWeek(week);
-      } catch (error) {
+        setResult({ menuName, week });
+      } catch {
         if (controller.signal.aborted) return;
-        console.error("Failed to load week menu:", error);
+        setResult({ menuName, week: null });
       }
     }
 
     void loadCurrentWeek();
     return () => controller.abort();
-  }, [hasRestoredOverride, weekOverride, initialMenuName, initialWeek]);
+  }, [hasRestoredOverride, menuName, status, initialMenuName, initialWeek]);
 
-  React.useEffect(() => setDateKey(""), [currentWeek]);
+  React.useEffect(() => setDateKey(""), [currentWeek.menu]);
   const pointer = findCurrentOrUpcomingMeal(currentWeek, now);
-  const effectiveDateKey = dateKey || pointer?.dateKey || (sortedDayKeys[0] ?? "");
-  const fallbackKey = sortedDayKeys[0] ?? "";
-  const day = currentWeek.menu[effectiveDateKey] ?? currentWeek.menu[fallbackKey];
+  const effectiveDateKey = currentWeek.menu[dateKey]
+    ? dateKey
+    : (pointer?.dateKey ?? sortedDayKeys[0] ?? "");
+  const day = currentWeek.menu[effectiveDateKey];
 
   const order: MealKey[] = ["lunch", "dinner"];
   const meals = day
@@ -256,7 +252,7 @@ export function MenuViewer({
     : [];
 
   const extras = React.useMemo(() => {
-    const data = currentWeek.extras;
+    const data = loadedWeek.extras;
     if (!data || data.items.length === 0) return undefined;
     let formatter: Intl.NumberFormat | undefined;
     try {
@@ -270,7 +266,7 @@ export function MenuViewer({
       formatter = undefined;
     }
     return { data, formatter };
-  }, [currentWeek.extras]);
+  }, [loadedWeek.extras]);
 
   const picked = pickHighlightMealForDay(currentWeek, effectiveDateKey, now);
   const highlightKey: MealKey = picked?.mealKey ?? meals[0]?.key ?? "lunch";
@@ -301,7 +297,7 @@ export function MenuViewer({
   return (
     <div {...stylex.props(styles.root)}>
       <header {...stylex.props(styles.header)}>
-        <div {...stylex.props(styles.title)}>{currentWeek.foodCourt}</div>
+        <div {...stylex.props(styles.title)}>{loadedWeek.foodCourt}</div>
         <p {...stylex.props(styles.description)}>Weekly rotating menu (4-week cycle)</p>
         <p {...stylex.props(styles.note)}>
           Sometimes, the Sindhi mess doesn&apos;t adhere to any menu.
@@ -310,27 +306,40 @@ export function MenuViewer({
 
       <div {...stylex.props(styles.controls)}>
         <WeekSelector
-          onWeekChange={(weekNum) => {
-            setWeekOverride(weekNum === -1 ? null : weekNum);
-          }}
+          onWeekChange={setWeekOverride}
+          calendarWeek={calendarWeek}
           currentOverride={weekOverride}
         />
-        <InlineSelect
-          label="Day"
-          value={effectiveDateKey}
-          options={dayOptions}
-          onChange={(v) => setDateKey(String(v))}
-        />
+        {status === "ready" && (
+          <InlineSelect
+            label="Day"
+            value={effectiveDateKey}
+            options={dayOptions}
+            onChange={(v) => setDateKey(String(v))}
+          />
+        )}
       </div>
 
-      <MealCarousel
-        meals={meals}
-        highlightKey={highlightKey}
-        isPrimaryUpcoming={isPrimaryUpcoming}
-        isLive={isLive}
-      />
+      {status === "ready" ? (
+        <MealCarousel
+          meals={meals}
+          highlightKey={highlightKey}
+          isPrimaryUpcoming={isPrimaryUpcoming}
+          isLive={isLive}
+        />
+      ) : status === "error" ? (
+        <ErrorState
+          message="Couldn't load this menu."
+          hint="Try again or choose another menu."
+          onRetry={() => setResult(null)}
+        />
+      ) : (
+        <p role="status" {...stylex.props(styles.description)}>
+          Loading menu…
+        </p>
+      )}
 
-      {extras ? (
+      {status === "ready" && extras ? (
         <section {...stylex.props(styles.extras)}>
           <h2 {...stylex.props(styles.extrasTitle)}>{extras.data.category}</h2>
           <p {...stylex.props(styles.extrasDescription)}>

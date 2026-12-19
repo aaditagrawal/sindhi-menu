@@ -9,7 +9,7 @@ import {
 } from "./date.ts";
 import { getWeekNumberFromDate } from "./menuManager.ts";
 import { getWeekMenu, loadMenuForDate } from "../data/weeks/index.ts";
-import { buildWeekMenu } from "./menuFile.ts";
+import { buildWeekMenu, menuForMonday } from "./menuFile.ts";
 import menu1 from "../../public/menu1.json";
 import menu2 from "../../public/menu2.json";
 import menu4 from "../../public/menu4.json";
@@ -60,8 +60,17 @@ test("a file read across IST midnight keeps the requested rotation and dates tog
     const week = await pending;
     assert.equal(Object.keys(week.menu).sort()[0], "2026-09-28");
     assert.deepEqual(week, buildWeekMenu(menu4, "menu4", sunday));
+    assert.deepEqual(await loadMenuForDate(sunday), week);
     assert.deepEqual(await loadMenuForDate(monday), buildWeekMenu(menu1, "menu1", monday));
   } finally {
     setSystemTime();
   }
+});
+
+test("moving a cached rotation across New Year keeps every dish on its weekday", () => {
+  const original = buildWeekMenu(menu2, "menu2", new Date("2026-12-21T00:00:00Z"));
+  const updated = menuForMonday(original.menu, "2026-12-28");
+  assert.deepEqual(updated, buildWeekMenu(menu2, "menu2", new Date("2027-01-01T00:00:00Z")).menu);
+  assert.equal(original.menu["2026-12-26"].displayDate, "Dec 26");
+  assert.equal(updated["2027-01-02"].displayDate, "Jan 2");
 });

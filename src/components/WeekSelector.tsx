@@ -3,11 +3,12 @@
 import * as stylex from "@stylexjs/stylex";
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
-import { getWeekNumberFromDate, getMenuNameForOverriddenWeek } from "@/lib/menuManager";
+import { getMenuNumberForWeek, getWeekOverride } from "@/lib/menuManager";
 import { easing } from "@/lib/tokens.stylex";
 
 interface WeekSelectorProps {
-  onWeekChange: (weekNumber: number) => void;
+  onWeekChange: (weekNumber: number | null) => void;
+  calendarWeek: number;
   currentOverride: number | null;
 }
 
@@ -89,10 +90,7 @@ const styles = stylex.create({
 });
 
 /** Translate a selected menu rotation into the existing week override. */
-export function WeekSelector({ onWeekChange, currentOverride }: WeekSelectorProps) {
-  const [now] = React.useState(() => new Date());
-  const currentWeekNumber = getWeekNumberFromDate(now);
-
+export function WeekSelector({ onWeekChange, calendarWeek, currentOverride }: WeekSelectorProps) {
   const menuOptions = React.useMemo(() => {
     return [
       { menuNumber: 1, label: "Menu 1" },
@@ -102,17 +100,8 @@ export function WeekSelector({ onWeekChange, currentOverride }: WeekSelectorProp
     ];
   }, []);
 
-  const currentMetadata = getMenuNameForOverriddenWeek(currentOverride);
-  const currentMenuNumber = parseInt(currentMetadata.menuName.replace("menu", ""), 10);
-
-  const actualCurrentMenuNumber = React.useMemo(() => {
-    const metadata = getMenuNameForOverriddenWeek(null);
-    return parseInt(metadata.menuName.replace("menu", ""), 10);
-  }, []);
-
-  const displayLabel = currentMetadata.isOverridden
-    ? `${currentMetadata.menuName} (Override)`
-    : `${currentMetadata.menuName} (Current)`;
+  const currentMenuNumber = getMenuNumberForWeek(currentOverride ?? calendarWeek);
+  const displayLabel = `menu${currentMenuNumber} (${currentOverride === null ? "Current" : "Override"})`;
 
   return (
     <div {...stylex.props(styles.root)}>
@@ -123,16 +112,7 @@ export function WeekSelector({ onWeekChange, currentOverride }: WeekSelectorProp
         <select
           id="menu-selector"
           value={currentMenuNumber}
-          onChange={(e) => {
-            const selectedMenuNumber = parseInt(e.target.value, 10);
-
-            let weekOffset = selectedMenuNumber - actualCurrentMenuNumber;
-            if (weekOffset < -2) weekOffset += 4;
-            if (weekOffset > 2) weekOffset -= 4;
-
-            const targetWeek = currentWeekNumber + weekOffset;
-            onWeekChange(targetWeek === currentWeekNumber ? -1 : targetWeek);
-          }}
+          onChange={(e) => onWeekChange(getWeekOverride(Number(e.target.value), calendarWeek))}
           {...stylex.props(styles.select)}
           title="Select menu (1-4 in rotation)"
         >
@@ -144,10 +124,10 @@ export function WeekSelector({ onWeekChange, currentOverride }: WeekSelectorProp
         </select>
         <ChevronDown {...stylex.props(styles.chevron)} />
       </div>
-      {currentMetadata.isOverridden && (
+      {currentOverride !== null && (
         <button
           type="button"
-          onClick={() => onWeekChange(-1)}
+          onClick={() => onWeekChange(null)}
           {...stylex.props(styles.reset)}
           title="Reset to current week"
         >

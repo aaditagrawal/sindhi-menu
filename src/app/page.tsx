@@ -34,12 +34,13 @@ const styles = stylex.create({
 
 /** Load the current rotation menu for the daily viewer. */
 export default async function Home() {
-  const menuName = getMenuNameForDate(getISTNow());
-  const week = await loadMenuByName(menuName);
+  const now = getISTNow();
+  const menuName = getMenuNameForDate(now);
+  const week = await loadMenuByName(menuName, now);
   return (
     <div {...sxc("scroll-optimized", styles.page)}>
       <div {...stylex.props(styles.inner)}>
-        <MenuViewer initialWeek={week} initialMenuName={menuName} />
+        <MenuViewer initialWeek={week} initialMenuName={menuName} initialNow={now} />
       </div>
     </div>
   );

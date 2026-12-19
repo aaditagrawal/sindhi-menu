@@ -7,12 +7,14 @@ import { MealCard } from "@/components/MealCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { UtensilsCrossed, Moon } from "lucide-react";
 import { filterMenuItems } from "@/lib/exceptions";
+import { useMenuCalendar } from "@/hooks/useMenuCalendar";
 import { useMountEffect } from "@/hooks/useMountEffect";
 import { sxc } from "@/lib/utils";
 import { easing } from "@/lib/tokens.stylex";
 
 interface ComprehensiveWeekViewProps {
   week: WeekMenu;
+  initialNow: Date;
 }
 
 const mealOrder: MealKey[] = ["lunch", "dinner"];
@@ -250,8 +252,11 @@ function estimateCellHeight(meal: Meal | undefined) {
 }
 
 /** Present the same week as stacked days or a transposed desktop grid. */
-export function ComprehensiveWeekView({ week: initialWeek }: ComprehensiveWeekViewProps) {
-  const week = initialWeek;
+export function ComprehensiveWeekView({
+  week: initialWeek,
+  initialNow,
+}: ComprehensiveWeekViewProps) {
+  const week = useMenuCalendar(initialWeek, initialNow);
 
   const sortedDays = React.useMemo(() => Object.keys(week.menu).sort(), [week.menu]);
   const dayCount = sortedDays.length;
@@ -321,7 +326,7 @@ export function ComprehensiveWeekView({ week: initialWeek }: ComprehensiveWeekVi
   });
 
   const extras = React.useMemo(() => {
-    const data = week.extras;
+    const data = initialWeek.extras;
     if (!data || data.items.length === 0) return undefined;
     let formatter: Intl.NumberFormat | undefined;
     try {
@@ -335,7 +340,7 @@ export function ComprehensiveWeekView({ week: initialWeek }: ComprehensiveWeekVi
       formatter = undefined;
     }
     return { data, formatter };
-  }, [week.extras]);
+  }, [initialWeek.extras]);
 
   return (
     <div {...stylex.props(styles.root)}>

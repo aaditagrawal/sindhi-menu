@@ -3,7 +3,9 @@ import {
   formatDateKey,
   formatISTDayName,
   formatISTShortDate,
+  getISTDayIndex,
   getISTNow,
+  parseDateKey,
   startOfISTWeek,
 } from "./date";
 import type { Meal, MealKey, MealSection, MealSectionKind, MenuExtras, WeekMenu } from "./types";
@@ -179,4 +181,17 @@ export function buildWeekMenu(
     menu,
     extras: readExtras(file.extras),
   };
+}
+
+/** Static exports and cached rotations keep their dishes but need this week's dates. */
+export function menuForMonday(menu: WeekMenu["menu"], mondayKey: string): WeekMenu["menu"] {
+  if (menu[mondayKey]) return menu;
+  const monday = parseDateKey(mondayKey);
+  const dated: WeekMenu["menu"] = {};
+  for (const [key, day] of Object.entries(menu)) {
+    const offset = (getISTDayIndex(parseDateKey(key)) + 6) % 7;
+    const date = addISTDays(monday, offset);
+    dated[formatDateKey(date)] = { ...day, displayDate: formatISTShortDate(date) };
+  }
+  return dated;
 }

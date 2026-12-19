@@ -20,7 +20,7 @@ export function finishRead(afterMidnight: boolean) {
   if (!pending) return;
   pending = false;
   completedAt = afterMidnight ? "2026-10-04T18:30:00Z" : requested;
-  monday = Object.keys(buildWeekMenu({}, name, new Date(completedAt)).menu).sort()[0];
+  monday = Object.keys(buildWeekMenu({}, name, new Date(requested)).menu).sort()[0];
 }
 
 export function requestedWeek() {

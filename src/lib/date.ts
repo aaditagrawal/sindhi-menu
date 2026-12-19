@@ -82,7 +82,7 @@ export function sortDateKeysAsc(keys: string[]): string[] {
 }
 
 export function findCurrentOrUpcomingMeal(
-  week: WeekMenu,
+  week: Pick<WeekMenu, "menu">,
   nowIST: Date = getISTNow(),
 ): CurrentMealPointer | null {
   const dateKeys = sortDateKeysAsc(Object.keys(week.menu));
@@ -114,21 +114,19 @@ export function findCurrentOrUpcomingMeal(
     }
   }
 
-  // Find the next available day after today
-  const nextDayKey = dateKeys.find((k) => k > todayKey) ?? dateKeys[0];
-  const nextDay = week.menu[nextDayKey];
-  if (!nextDay) return null;
-
-  for (const mk of orderedMeals) {
-    if (nextDay.meals[mk]) {
-      return { dateKey: nextDayKey, mealKey: mk, isOngoing: false };
+  for (const dateKey of dateKeys) {
+    if (dateKey <= todayKey) continue;
+    for (const mealKey of orderedMeals) {
+      if (week.menu[dateKey].meals[mealKey]) {
+        return { dateKey, mealKey, isOngoing: false };
+      }
     }
   }
   return null;
 }
 
 export function pickHighlightMealForDay(
-  week: WeekMenu,
+  week: Pick<WeekMenu, "menu">,
   dateKey: string,
   nowIST: Date = getISTNow(),
 ): { mealKey: MealKey; isPrimaryUpcoming: boolean } | null {
